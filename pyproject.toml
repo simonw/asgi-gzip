@@ -6,6 +6,9 @@ readme = "README.md"
 authors = [{name = "Simon Willison"}]
 license = "BSD-3-Clause"
 requires-python = ">=3.10"
+dependencies = [
+    "anyio>=4.10; sys_platform != 'emscripten'",
+]
 
 [project.urls]
 Homepage = "https://github.com/simonw/asgi-gzip"
