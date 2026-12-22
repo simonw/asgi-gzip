@@ -5,7 +5,7 @@ description = "gzip middleware for ASGI applications, extracted from Starlette"
 readme = "README.md"
 authors = [{name = "Simon Willison"}]
 license = "BSD-3-Clause"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "anyio>=4.10; sys_platform != 'emscripten'",
 ]
