@@ -240,3 +240,57 @@ def test_missing_headers():
         [{"type": "http.response.start", "status": 200}, body(b"x" * 4000)]
     )
     assert (b"content-encoding", b"gzip") in messages[0]["headers"]
+
+
+@pytest.mark.parametrize(
+    "accept_encoding,compressed",
+    (
+        (["gzip"], True),
+        (["GZip"], True),
+        (["x-gzip"], True),
+        (["gzip, deflate, br"], True),
+        (["br;q=1.0, gzip;q=0.8, *;q=0.1"], True),
+        (["gzip;q=0.001"], True),
+        # The header can be sent more than once
+        (["br", "gzip"], True),
+        # q=0 means "not acceptable"
+        (["gzip;q=0"], False),
+        (["gzip;q=0.000"], False),
+        (["gzip ; Q=0"], False),
+        (["br, gzip; q=0"], False),
+        (["gzip;q=0, *"], False),
+        # Invalid q values are treated as not acceptable
+        (["gzip;q=invalid"], False),
+        (["gzip;q="], False),
+        # Only an exact match on the coding name counts
+        (["notgzip"], False),
+        (["identity"], False),
+        ([""], False),
+        ([], False),
+    ),
+)
+def test_accept_encoding(accept_encoding, compressed):
+    async def app(scope, receive, send):
+        await send(start())
+        await send(body(b"x" * 4000))
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "headers": [
+            (b"accept-encoding", value.encode("latin-1")) for value in accept_encoding
+        ],
+    }
+    anyio.run(GZipMiddleware(app), scope, None, send)
+    headers = dict(sent[0]["headers"])
+    assert headers[b"vary"] == b"Accept-Encoding"
+    if compressed:
+        assert headers[b"content-encoding"] == b"gzip"
+        assert gzip.decompress(sent[1]["body"]) == b"x" * 4000
+    else:
+        assert b"content-encoding" not in headers
+        assert sent[1]["body"] == b"x" * 4000
