@@ -70,7 +70,7 @@ class GZipMiddleware:
             return
 
         headers = Headers(scope=scope)
-        if "gzip" in headers.get("Accept-Encoding", ""):
+        if _accepts_gzip(", ".join(headers.getlist("Accept-Encoding"))):
             responder = GZipResponder(
                 self.app,
                 self.minimum_size,
@@ -255,3 +255,24 @@ def _normalize_content_types(content_types: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(
         content_type.partition(";")[0].strip().lower() for content_type in content_types
     )
+
+
+# Not in Starlette, which checks for "gzip" anywhere in the header
+def _accepts_gzip(accept_encoding: str) -> bool:
+    """Return True if this Accept-Encoding value lists gzip, without q=0."""
+    for item in accept_encoding.split(","):
+        coding, *params = (part.strip().lower() for part in item.split(";"))
+        # x-gzip is an alias for gzip
+        if coding in ("gzip", "x-gzip"):
+            return all(_is_acceptable(param) for param in params)
+    return False
+
+
+def _is_acceptable(param: str) -> bool:
+    name, _, value = param.partition("=")
+    if name.strip() != "q":
+        return True
+    try:
+        return float(value) > 0
+    except ValueError:
+        return False
