@@ -63,6 +63,29 @@ def test_gzip_ignored_for_small_responses(test_client_factory):
     assert int(response.headers["Content-Length"]) == 2
 
 
+@pytest.mark.parametrize("status_code", [204, 205, 304])
+def test_bodyless_status_is_not_gzipped(test_client_factory, status_code):
+    def homepage(request):
+        return Response(status_code=status_code, headers={"ETag": '"example"'})
+
+    app = Starlette(
+        routes=[Route("/", endpoint=homepage)],
+        middleware=[Middleware(GZipMiddleware, minimum_size=0)],
+    )
+
+    client = test_client_factory(app)
+    response = client.get("/", headers={"Accept-Encoding": "gzip"})
+    assert response.status_code == status_code
+    assert response.content == b""
+    assert "Content-Encoding" not in response.headers
+    assert "Vary" not in response.headers
+    assert response.headers["ETag"] == '"example"'
+    if status_code == 205:
+        assert response.headers["Content-Length"] == "0"
+    else:
+        assert "Content-Length" not in response.headers
+
+
 def test_gzip_streaming_response(test_client_factory):
     def homepage(request):
         async def generator(bytes, count):
