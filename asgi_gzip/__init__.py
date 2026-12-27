@@ -106,7 +106,7 @@ class IdentityResponder:
         self.started = False
         self.content_encoding_set = False
         self.content_type_is_excluded = False
-        self.partial_response = False
+        self.skip_compression_for_status = False
 
     async def __call__(self, scope, receive, send) -> None:
         self.send = send
@@ -121,7 +121,9 @@ class IdentityResponder:
             message.setdefault("headers", [])
             headers = Headers(raw=self.initial_message["headers"])
             self.content_encoding_set = "content-encoding" in headers
-            self.partial_response = message["status"] == 206
+            # Bodyless responses must stay empty, even when minimum_size is zero.
+            # A partial response also needs to keep the original byte range.
+            self.skip_compression_for_status = message["status"] in (204, 205, 206, 304)
             media_type = (
                 headers.get("content-type", "").partition(";")[0].strip().lower()
             )
@@ -133,13 +135,13 @@ class IdentityResponder:
             )
             if (
                 self.content_encoding_set
-                or self.partial_response
+                or self.skip_compression_for_status
                 or self.content_type_is_excluded
             ):
                 await self.send(self.initial_message)
         elif message_type in ("http.response.body", "http.response.pathsend") and (
             self.content_encoding_set
-            or self.partial_response
+            or self.skip_compression_for_status
             or self.content_type_is_excluded
         ):
             await self.send(message)
