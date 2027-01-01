@@ -159,6 +159,7 @@ class IdentityResponder:
                 headers.add_vary_header("Accept-Encoding")
                 if body != message["body"]:
                     headers["Content-Encoding"] = self.content_encoding
+                    _weaken_etag(self.initial_message["headers"])
                     if self.initial_message.get("trailers", False):
                         del headers["Content-Length"]
                     else:
@@ -175,6 +176,7 @@ class IdentityResponder:
                 headers.add_vary_header("Accept-Encoding")
                 if body != message["body"]:
                     headers["Content-Encoding"] = self.content_encoding
+                    _weaken_etag(self.initial_message["headers"])
                     del headers["Content-Length"]
                     message["body"] = body
 
@@ -249,6 +251,15 @@ class GZipResponder(IdentityResponder):
 
 async def unattached_send(message) -> NoReturn:
     raise RuntimeError("send awaitable not set")  # pragma: no cover
+
+
+# Not in Starlette, which leaves the ETag unchanged
+def _weaken_etag(raw_headers: list[tuple[bytes, bytes]]) -> None:
+    """Make any strong ETag weak, since compressing changed the bytes of the body."""
+    for i, (name, value) in enumerate(raw_headers):
+        # Some applications send mixed-case header names
+        if name.lower() == b"etag" and value.startswith(b'"'):
+            raw_headers[i] = (name, b"W/" + value)
 
 
 def _normalize_content_types(content_types: tuple[str, ...]) -> tuple[str, ...]:

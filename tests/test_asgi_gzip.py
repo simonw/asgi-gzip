@@ -220,6 +220,36 @@ def test_event_stream_headers_sent_immediately():
     assert run_asgi([message]) == [message]
 
 
+@pytest.mark.parametrize("streaming", (False, True))
+@pytest.mark.parametrize("name", (b"etag", b"ETag"))
+@pytest.mark.parametrize("etag", (b'"abc"', b'W/"abc"'))
+def test_etag_is_weak_if_compressed(etag, name, streaming):
+    bodies = [body(b"x" * 4000)]
+    if streaming:
+        bodies = [body(b"x" * 4000, more_body=True), body(b"")]
+    messages = run_asgi([start(headers=[(name, etag)]), *bodies])
+    assert (b"content-encoding", b"gzip") in messages[0]["headers"]
+    assert (name, b'W/"abc"') in messages[0]["headers"]
+
+
+@pytest.mark.parametrize(
+    "status,headers,size",
+    (
+        # Too small to compress
+        (200, [], 10),
+        (206, [], 4000),
+        (200, [(b"content-type", b"image/png")], 4000),
+        (200, [(b"content-encoding", b"br")], 4000),
+    ),
+)
+def test_etag_unchanged_if_not_compressed(status, headers, size):
+    messages = run_asgi(
+        [start(status, headers=[(b"etag", b'"abc"'), *headers]), body(b"x" * size)]
+    )
+    assert (b"etag", b'"abc"') in messages[0]["headers"]
+    assert messages[1]["body"] == b"x" * size
+
+
 def test_trailers():
     trailers = {"type": "http.response.trailers", "headers": [(b"x-a", b"b")]}
     messages = run_asgi(
